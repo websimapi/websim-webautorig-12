@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshBVH, MeshBVHVisualizer } from 'three-mesh-bvh';
+import { MeshBVH } from 'three-mesh-bvh';
 
 /**
  * Utility: Compute a quaternion that rotates shoulder's current rest direction (to its elbow)
