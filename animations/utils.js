@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBVH, MeshBVHVisualizer } from 'three-mesh-bvh';
 
 /**
  * Utility: Compute a quaternion that rotates shoulder's current rest direction (to its elbow)
@@ -42,19 +43,18 @@ export function calculateArmAbduction(side, markerPositions, mesh) {
         return fallbackAngle;
     }
 
-    const armLength = shoulderPos.distanceTo(elbowPos);
-    
-    // We can't raycast against a non-indexed buffer geometry with BVH.
-    // So, we ensure it's indexed.
-    if (!mesh.geometry.index) {
-        // This is a simple case, but a proper solution might need to create a true index.
-        // For now, if it's not indexed, we can't reliably use BVH, so we fallback.
-        console.warn("Cannot calculate arm abduction: mesh geometry is not indexed.");
-        return fallbackAngle;
+    // Ensure geometry has a BVH for efficient raycasting.
+    if (!mesh.geometry.boundsTree) {
+        mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
     }
+
+    const armLength = shoulderPos.distanceTo(elbowPos);
     
     // Raycast direction is from shoulder horizontally inward towards the body's centerline.
     const raycaster = new THREE.Raycaster();
+    // Use the boundsTree for intersection checks.
+    raycaster.firstHitOnly = true;
+    
     const rayOrigin = shoulderPos.clone();
     
     // Direction is horizontally inward.
@@ -64,27 +64,23 @@ export function calculateArmAbduction(side, markerPositions, mesh) {
     rayOrigin.add(direction.clone().multiplyScalar(0.01)); 
 
     raycaster.set(rayOrigin, direction);
-    raycaster.far = armLength;
+    raycaster.far = armLength * 0.8; // Don't need to check full arm length
 
-    // Use a temporary mesh with BVH for faster raycasting
-    const tempMesh = new THREE.Mesh(mesh.geometry);
-    const intersects = raycaster.intersectObject(tempMesh, false);
-    
-    // Dispose of the temporary geometry if it was cloned. Here we just share it.
+    const intersects = raycaster.intersectObject(mesh, true);
     
     if (intersects.length > 0) {
         const hitPoint = intersects[0].point;
-        const collisionDistance = rayOrigin.distanceTo(hitPoint);
+        // project hitPoint onto the ray direction to get accurate collision distance
+        const vecToHit = hitPoint.clone().sub(rayOrigin);
+        const collisionDistance = vecToHit.dot(direction);
 
         // We have a collision. Calculate the angle needed to clear it.
-        // The arm is the hypotenuse, the collision distance is the adjacent side of a right triangle.
-        // We need to find the angle `theta` such that the arm clears the torso.
-        // We use asin(opposite / hypotenuse). The opposite side is the distance from shoulder to torso.
-        if (collisionDistance < armLength && collisionDistance > 0.01) {
-             // Add a small clearance buffer to the distance
+        if (collisionDistance > 0.01 && collisionDistance < armLength) {
+            // Add a small clearance buffer to the distance
             const clearance = 0.05; // 5cm buffer
             const requiredDistance = Math.min(collisionDistance + clearance, armLength);
             
+            // asin(opposite / hypotenuse)
             const angle = Math.asin(requiredDistance / armLength);
 
             // Return a slightly larger angle to be safe, capped at 45 degrees.

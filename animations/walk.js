@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeArmDownQuaternion } from './utils.js';
+import { makeArmDownQuaternion, calculateArmAbduction } from './utils.js';
 
 /**
  * Creates a walk animation.
@@ -121,11 +121,14 @@ export function createWalkAnimation(skeleton, hipPos, markerPositions, mesh) {
     const qDownR = makeArmDownQuaternion(markerPositions, 'right_shoulder', 'right_elbow');
 
     const armSwingAngle = Math.PI / 12; // 15 degrees
-    const armAbduction = Math.PI / 18; // 10 degrees outward to prevent clipping
     
+    // Dynamically calculate arm abduction to prevent clipping
+    const armAbductionL = calculateArmAbduction('left', markerPositions, mesh);
+    const armAbductionR = calculateArmAbduction('right', markerPositions, mesh);
+
     // Create base rotation for abducted (outward) arms
-    const qAbductL = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -armAbduction));
-    const qAbductR = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, armAbduction));
+    const qAbductL = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -armAbductionL));
+    const qAbductR = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, armAbductionR));
     
     // The final "arms down" pose will be slightly out from the body
     const qDownAbductedL = qAbductL.clone().multiply(qDownL);
